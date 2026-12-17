@@ -2,7 +2,7 @@
 FILE: app/models.py
 WHAT: The database tables, written as Python classes.
 WHY:  This is the shape of your data:
-        users  1 --- many  monitors  1 --- many  checks
+        profiles 1 --- many  monitors  1 --- many  checks
                                      1 --- many  incidents
 HOW:  One class per table. mapped_column() is one column. ForeignKey links a row to
       its parent, and ondelete="CASCADE" removes the children with the parent.
@@ -26,11 +26,11 @@ def aware(moment: datetime) -> datetime:
 
 
 class User(Base):
-    __tablename__ = "users"
+    """Our settings for a person. Email and password live in Supabase, not here."""
+    __tablename__ = "profiles"
 
-    id: Mapped[int] = mapped_column(primary_key=True)
-    username: Mapped[str] = mapped_column(String(30), unique=True)
-    password_hash: Mapped[str] = mapped_column(String(200))  # never the password itself
+    id: Mapped[str] = mapped_column(String(36), primary_key=True)  # the Supabase user id
+    status_slug: Mapped[str] = mapped_column(String(16), unique=True)  # public status page address
     discord_webhook: Mapped[str | None] = mapped_column(String(300))
 
 
@@ -39,7 +39,7 @@ class Monitor(Base):
     __tablename__ = "monitors"
 
     id: Mapped[int] = mapped_column(primary_key=True)
-    user_id: Mapped[int] = mapped_column(ForeignKey("users.id", ondelete="CASCADE"), index=True)
+    user_id: Mapped[str] = mapped_column(ForeignKey("profiles.id", ondelete="CASCADE"), index=True)
     name: Mapped[str] = mapped_column(String(60))
     url: Mapped[str] = mapped_column(String(500))
     interval_seconds: Mapped[int] = mapped_column(default=60)

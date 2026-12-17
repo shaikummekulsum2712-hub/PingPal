@@ -12,18 +12,14 @@ from datetime import datetime
 from pydantic import BaseModel, ConfigDict, Field, field_validator
 
 
-class Credentials(BaseModel):
-    username: str = Field(min_length=3, max_length=30, pattern=r"^[A-Za-z0-9_]+$")
-    password: str = Field(min_length=8, max_length=100)
-
-
-class Token(BaseModel):
-    access_token: str
-    token_type: str = "bearer"
+class AuthConfig(BaseModel):
+    """What the browser needs to talk to Supabase. Both values are public."""
+    supabase_url: str
+    supabase_publishable_key: str
 
 
 class Me(BaseModel):
-    username: str
+    status_slug: str
     has_webhook: bool
 
 

@@ -15,13 +15,13 @@ HOW:  Plain HTML with ids. app.js finds elements by id and fills them.
 <body>
   <header>
     <b class="brand">ping<span>pal</span></b>
-    <button id="logoutBtn" class="ghost hidden">Log out</button>
+    <span><small id="who"></small> <button id="logoutBtn" class="ghost hidden">Log out</button></span>
   </header>
 
   <main id="welcome" class="hidden">
     <h1>Know your site is down before your users do.</h1>
     <form id="loginForm" class="card">
-      <input id="username" placeholder="username" autocomplete="username" autocapitalize="none" required minlength="3" maxlength="30">
+      <input id="email" type="email" placeholder="email" autocomplete="email" required>
       <input id="password" type="password" placeholder="password (8+ characters)" autocomplete="current-password" required minlength="8">
       <button name="login">Log in</button>
       <button name="signup" class="ghost">Create account</button>
@@ -63,6 +63,8 @@ HOW:  Plain HTML with ids. app.js finds elements by id and fills them.
   </main>
 
   <div id="toast" class="hidden" role="status"></div>
+  <!-- Supabase's library: does sign up, login and keeps the token fresh -->
+  <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.120.0/dist/umd/supabase.js"></script>
   <script src="app.js"></script>
 </body>
 </html>

@@ -2,20 +2,24 @@
 FILE: frontend/app.js
 WHAT: Makes the page work: calls the API and draws what comes back.
 WHY:  The browser is just another API client, like curl or Postman.
-HOW:  fetch() for requests, the token goes in the Authorization header,
-      and document.createElement / textContent to show data safely.
+HOW:  Supabase's library logs you in and gives a token. fetch() sends it to our
+      API in the Authorization header, and document.createElement / textContent to show data safely.
 */
 const $ = (id) => document.getElementById(id);
-let token = localStorage.getItem("pingpal_token");
+let supabaseClient; // made in start(), after we ask the server for the project address
+let loggedIn = false;
 const statusUser = new URLSearchParams(location.search).get("status");
 
 async function api(path, method = "GET", body) {
+  // getSession() renews the token by itself when it is about to expire
+  const { data: auth } = await supabaseClient.auth.getSession();
+  const token = auth.session?.access_token;
   const response = await fetch("/api" + path, {
     method,
     headers: { "Content-Type": "application/json", ...(token && { Authorization: "Bearer " + token }) },
     body: body && JSON.stringify(body),
   });
-  if (response.status === 401 && token) logout();
+  if (response.status === 401 && loggedIn) await logout();
   const data = response.status === 204 ? null : await response.json().catch(() => null);
   if (!response.ok) throw new Error(data?.error || "Something went wrong");
   return data;
@@ -49,9 +53,11 @@ function show(id) {
   $("logoutBtn").classList.toggle("hidden", id !== "app");
 }
 
-function logout() {
-  localStorage.removeItem("pingpal_token");
-  token = null;
+async function logout() {
+  await supabaseClient.auth.signOut({ scope: "local" });
+  loggedIn = false;
+  openCards.clear();
+  $("who").textContent = "";
   show("welcome");
 }
 
@@ -87,7 +93,7 @@ async function drawDetails(monitor, box) {
 const openCards = new Set(); // which details stay open across refreshes
 
 async function refresh() {
-  if (!token || statusUser) return;
+  if (!loggedIn || statusUser) return;
   const [me, monitors] = await Promise.all([api("/me"), api("/monitors")]);
 
   const cards = await Promise.all(monitors.map(async (m) => {
@@ -114,12 +120,12 @@ async function refresh() {
   $("monitors").replaceChildren(...(cards.length ? cards : [el("p", "Nothing yet. Add your first link above.", "small")]));
 
   $("webhookState").textContent = me.has_webhook ? "Alerts are on." : "Alerts are off.";
-  $("statusLink").href = $("statusLink").textContent = `${location.origin}/?status=${me.username}`;
+  $("statusLink").href = $("statusLink").textContent = `${location.origin}/?status=${me.status_slug}`;
 }
 
 async function drawStatus() {
   show("status");
-  $("statusTitle").textContent = `${statusUser}'s status`;
+  $("statusTitle").textContent = "Status";
   try {
     const monitors = await api(`/status/${encodeURIComponent(statusUser)}`);
     $("statusList").replaceChildren(...monitors.map((m) => {
@@ -130,16 +136,25 @@ async function drawStatus() {
   } catch (error) { $("statusList").replaceChildren(el("p", error.message)); }
 }
 
+async function enter(session) {
+  loggedIn = true;
+  $("who").textContent = session.user.email;
+  show("app");
+  await refresh();
+}
+
 $("loginForm").onsubmit = async (event) => {
   event.preventDefault();
-  const path = event.submitter?.name === "signup" ? "/auth/signup" : "/auth/login";
+  const details = { email: $("email").value.trim(), password: $("password").value };
+  const signingUp = event.submitter?.name === "signup";
   try {
-    const data = await api(path, "POST", { username: $("username").value.trim(), password: $("password").value });
-    token = data.access_token;
-    localStorage.setItem("pingpal_token", token);
+    const { data, error } = signingUp
+      ? await supabaseClient.auth.signUp(details)
+      : await supabaseClient.auth.signInWithPassword(details);
+    if (error) throw error;
+    if (!data.session) return toast("Check your email to confirm, then log in.");
     $("password").value = "";
-    show("app");
-    await refresh();
+    await enter(data.session);
   } catch (error) { toast(error.message); }
 };
 
@@ -171,11 +186,16 @@ $("testBtn").onclick = async () => {
   catch (error) { toast(error.message); }
 };
 
-$("logoutBtn").onclick = () => { openCards.clear(); logout(); };
+$("logoutBtn").onclick = logout;
 
-if (statusUser) drawStatus();
-else {
-  show(token ? "app" : "welcome");
-  refresh().catch((error) => toast(error.message));
+async function start() {
+  if (statusUser) return drawStatus(); // the public page needs no login
+  const config = await (await fetch("/api/config")).json();
+  supabaseClient = supabase.createClient(config.supabase_url, config.supabase_publishable_key);
+  const { data } = await supabaseClient.auth.getSession(); // still logged in from last time?
+  if (data.session) await enter(data.session);
+  else show("welcome");
 }
+
+start().catch((error) => toast(error.message));
 setInterval(() => (statusUser ? drawStatus() : refresh().catch(() => {})), 15000);

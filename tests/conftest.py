@@ -9,7 +9,8 @@ HOW:  pytest loads conftest.py automatically. A @pytest.fixture is a helper that
 import os
 
 os.environ["DATABASE_URL"] = os.environ.get("TEST_DATABASE_URL", "sqlite+aiosqlite:///./test.db")
-os.environ["SECRET_KEY"] = "test-secret-key-that-is-long-enough-123"
+os.environ["SUPABASE_URL"] = "https://test.supabase.co"
+os.environ["SUPABASE_PUBLISHABLE_KEY"] = "test-key"
 os.environ["CHECKER_ENABLED"] = "false"
 
 import pytest
@@ -46,8 +47,16 @@ async def client():
         yield c
 
 
+@pytest.fixture(autouse=True)
+def fake_supabase(monkeypatch):
+    """Pretend to be Supabase: the token "token-umme" belongs to the user "id-umme"."""
+    async def fetch(token: str):
+        return {"id": "id-" + token.removeprefix("token-")} if token.startswith("token-") else None
+
+    monkeypatch.setattr(auth, "fetch_supabase_user", fetch)
+
+
 @pytest.fixture
-async def headers(client):
+def headers():
     """A logged in user."""
-    response = await client.post("/api/auth/signup", json={"username": "umme", "password": "password123"})
-    return {"Authorization": f"Bearer {response.json()['access_token']}"}
+    return {"Authorization": "Bearer token-umme"}

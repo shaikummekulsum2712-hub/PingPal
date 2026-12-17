@@ -20,20 +20,19 @@ from fastapi.exceptions import RequestValidationError
 from fastapi.responses import JSONResponse
 from fastapi.staticfiles import StaticFiles
 from sqlalchemy import func, select, text
-from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
 from starlette.exceptions import HTTPException as StarletteHTTPException
 
 from app.alerts import send_discord
-from app.auth import check_password, current_user, hash_password, make_token, rate_limit
+from app.auth import current_user, rate_limit
 from app.checker import check_monitors, checker_loop
 from app.config import settings
 from app.database import Base, engine, get_db
 from app.models import Check, Incident, Monitor, User
 from app.safety import UnsafeURL, ensure_public_url
 from app.schemas import (
+    AuthConfig,
     CheckOut,
-    Credentials,
     IncidentOut,
     Me,
     MonitorCreate,
@@ -41,7 +40,6 @@ from app.schemas import (
     MonitorUpdate,
     PublicMonitor,
     Stats,
-    Token,
     Webhook,
 )
 from app.stats import monitor_stats, monitors_with_uptime
@@ -116,43 +114,26 @@ async def health(db: AsyncSession = Depends(get_db)):
     return {"status": "ok"}
 
 
-# ---------- accounts ----------
-def client_ip(request: Request) -> str:
-    return request.client.host if request.client else "unknown"
+# ---------- accounts (sign up and login happen in the browser, with Supabase) ----------
+@app.get("/api/config", response_model=AuthConfig)
+async def auth_config():
+    return AuthConfig(supabase_url=settings.supabase_url, supabase_publishable_key=settings.supabase_publishable_key)
 
 
-@app.post("/api/auth/signup", response_model=Token, status_code=201)
-async def signup(body: Credentials, request: Request, db: AsyncSession = Depends(get_db)):
-    rate_limit(f"signup:{client_ip(request)}", 10, 3600)
-    user = User(username=body.username.lower(), password_hash=hash_password(body.password))
-    db.add(user)
-    try:
-        await db.commit()
-    except IntegrityError:  # the unique constraint said no
-        raise HTTPException(409, "That username is taken") from None
-    return Token(access_token=make_token(user.id))
-
-
-@app.post("/api/auth/login", response_model=Token)
-async def login(body: Credentials, db: AsyncSession = Depends(get_db)):
-    username = body.username.lower()
-    rate_limit(f"login:{username}", 8, 300)
-    user = await db.scalar(select(User).where(User.username == username))
-    if not user or not check_password(body.password, user.password_hash):
-        raise HTTPException(401, "Wrong username or password")
-    return Token(access_token=make_token(user.id))
+def profile(user: User) -> Me:
+    return Me(status_slug=user.status_slug, has_webhook=bool(user.discord_webhook))
 
 
 @app.get("/api/me", response_model=Me)
 async def me(user: User = Depends(current_user)):
-    return Me(username=user.username, has_webhook=bool(user.discord_webhook))
+    return profile(user)
 
 
 @app.put("/api/me/webhook", response_model=Me)  # PUT = "set it to this", safe to repeat
 async def set_webhook(body: Webhook, user: User = Depends(current_user), db: AsyncSession = Depends(get_db)):
     user.discord_webhook = body.url
     await db.commit()
-    return Me(username=user.username, has_webhook=bool(user.discord_webhook))
+    return profile(user)
 
 
 @app.post("/api/me/webhook/test")
@@ -255,9 +236,9 @@ async def incidents(monitor: Monitor = Depends(own_monitor), db: AsyncSession = 
 
 
 # ---------- public status page (no login) ----------
-@app.get("/api/status/{username}", response_model=list[PublicMonitor])
-async def public_status(username: str, db: AsyncSession = Depends(get_db)):
-    user = await db.scalar(select(User).where(User.username == username.lower()))
+@app.get("/api/status/{slug}", response_model=list[PublicMonitor])
+async def public_status(slug: str, db: AsyncSession = Depends(get_db)):
+    user = await db.scalar(select(User).where(User.status_slug == slug))
     if not user:
         raise HTTPException(404, "No such status page")
     rows = await monitors_with_uptime(db, Monitor.user_id == user.id, Monitor.is_public.is_(True))

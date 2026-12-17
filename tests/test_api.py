@@ -8,14 +8,15 @@ HOW:  Every function starting with test_ is a test. Do the action, then "assert"
 SITE = {"name": "My site", "url": "https://example.com", "is_public": True}
 
 
-async def test_signup_login_and_errors(client, headers):
-    body = {"username": "umme", "password": "password123"}
-    assert (await client.post("/api/auth/signup", json=body)).status_code == 409
-    assert (await client.post("/api/auth/login", json=body)).status_code == 200
-    wrong = await client.post("/api/auth/login", json={**body, "password": "nope-nope"})
-    assert wrong.status_code == 401
-    assert wrong.json() == {"error": "Wrong username or password"}
-    assert (await client.post("/api/auth/signup", json={"username": "a", "password": "1"})).status_code == 422
+async def test_first_visit_makes_a_profile(client, headers):
+    first = (await client.get("/api/me", headers=headers)).json()
+    again = (await client.get("/api/me", headers=headers)).json()
+    assert first == again  # one profile, not a new one each time
+    assert first["status_slug"] and not first["has_webhook"]
+
+
+async def test_config_is_public(client):
+    assert (await client.get("/api/config")).json()["supabase_url"] == "https://test.supabase.co"
 
 
 async def test_needs_login(client):
@@ -40,8 +41,7 @@ async def test_monitor_crud(client, headers, public_dns):
 
 async def test_other_people_cannot_touch_my_monitor(client, headers, public_dns):
     monitor_id = (await client.post("/api/monitors", json=SITE, headers=headers)).json()["id"]
-    signup = await client.post("/api/auth/signup", json={"username": "friend", "password": "password123"})
-    theirs = {"Authorization": f"Bearer {signup.json()['access_token']}"}
+    theirs = {"Authorization": "Bearer token-friend"}
     assert (await client.delete(f"/api/monitors/{monitor_id}", headers=theirs)).status_code == 404
 
 
@@ -54,7 +54,8 @@ async def test_private_addresses_are_refused(client, headers):
 async def test_status_page_hides_private_monitors_and_urls(client, headers, public_dns):
     await client.post("/api/monitors", json=SITE, headers=headers)
     await client.post("/api/monitors", json={**SITE, "name": "secret", "is_public": False}, headers=headers)
-    page = (await client.get("/api/status/umme")).json()
+    slug = (await client.get("/api/me", headers=headers)).json()["status_slug"]
+    page = (await client.get(f"/api/status/{slug}")).json()
     assert [m["name"] for m in page] == ["My site"]
     assert "url" not in page[0]
 
