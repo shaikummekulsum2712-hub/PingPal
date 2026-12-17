@@ -1,0 +1,32 @@
+# FILE: docker-compose.yml
+# WHAT: Starts the app AND a PostgreSQL database on your laptop with one command.
+# WHY:  No need to install Postgres.
+# HOW:  Each "service" is one container. They reach each other by service name,
+#       so the app's database host is "db", not "localhost".
+# RUN:  docker compose up --build      (only the database: docker compose up db)
+services:
+  db:
+    image: postgres:16
+    environment:
+      POSTGRES_USER: pingpal
+      POSTGRES_PASSWORD: pingpal   # fine for your laptop only
+      POSTGRES_DB: pingpal
+    ports: ["127.0.0.1:5432:5432"]
+    volumes: ["pgdata:/var/lib/postgresql/data"]  # data survives restarts
+    healthcheck:
+      test: ["CMD", "pg_isready", "-U", "pingpal"]
+      interval: 3s
+      retries: 10
+
+  app:
+    build: .
+    env_file: .env
+    environment:
+      DATABASE_URL: postgresql://pingpal:pingpal@db:5432/pingpal
+    ports: ["8000:8000"]
+    depends_on:
+      db:
+        condition: service_healthy
+
+volumes:
+  pgdata:

@@ -1,0 +1,34 @@
+# FILE: pyproject.toml
+# WHAT: The project's name, Python version, libraries and tool settings.
+# WHY:  One file describes the project. uv reads it and writes uv.lock with exact
+#       versions, so your laptop and the server install the same thing.
+# HOW:  "uv add package" adds a library here. "uv sync" installs everything.
+[project]
+name = "pingpal"
+version = "1.0.0"
+description = "Uptime monitor with alerts and a public status page"
+requires-python = ">=3.12"
+dependencies = [
+    "fastapi",
+    "uvicorn[standard]",
+    "sqlalchemy[asyncio]",
+    "asyncpg",
+    "pydantic-settings",
+    "httpx",
+    "pyjwt",
+]
+
+[dependency-groups]
+dev = ["pytest", "pytest-asyncio", "aiosqlite", "ruff", "mypy"]
+
+[tool.pytest.ini_options]
+asyncio_mode = "auto"
+asyncio_default_fixture_loop_scope = "function"
+pythonpath = ["."]
+
+[tool.ruff]
+line-length = 120
+
+[tool.ruff.lint]
+select = ["E", "F", "I", "UP", "B"]
+ignore = ["B008"]  # FastAPI's Depends() in defaults is normal

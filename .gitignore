@@ -1,0 +1,11 @@
+# FILE: .gitignore
+# WHAT: Things git must not upload.
+# WHY:  Secrets, installed libraries and temporary files don't belong on GitHub.
+# HOW:  One name or pattern per line.
+.env
+.venv/
+__pycache__/
+*.db
+.pytest_cache/
+.ruff_cache/
+.mypy_cache/

@@ -1,0 +1,10 @@
+# FILE: .dockerignore
+# WHAT: Things Docker must not copy into the image.
+# WHY:  Smaller, faster builds, and your .env never ends up inside the image.
+# HOW:  Same style as .gitignore.
+.env
+.venv
+.git
+**/__pycache__
+*.db
+tests
